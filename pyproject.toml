@@ -5,6 +5,7 @@ description = "This mapper converts ICIJ data files into json files ready to loa
 authors = [{ name = "senzing", email = "support@senzing.com" }]
 readme = "README.md"
 requires-python = ">=3.11"
+dependencies = ["pandas>=2.2"]
 classifiers = [
   "Programming Language :: Python :: 3",
   "Operating System :: OS Independent",
@@ -74,8 +75,9 @@ lint = [
   "pylint==4.1.3",
 ]
 test = [
-  "pytest==9.2.0",
   "coverage==7.17.3",
+  "pandas==3.1.2",
+  "pytest==9.2.0",
 ]
 
 [tool.setuptools.packages.find]
