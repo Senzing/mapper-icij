@@ -92,72 +92,42 @@ def csv2db():
                     "create index ix_%s1 on %s (node_id_start)" % (fileDict["tableName"], fileDict["tableName"])
                 )
 
-                sql = "create view %s_view as " % (fileDict["nodeDatabase"] + "_edges",)
-                sql += "select  "
-                sql += " a.node_id_start, "
-                sql += " case when b.node_id is null then "
-                sql += "  case when c.node_id is null then "
-                sql += "   case when d.node_id is null then "
-                sql += "    case when e.node_id is null then null "
-                sql += "     else e.node_id end "
-                sql += "    else d.node_id end "
-                sql += "   else c.node_id end "
-                sql += "  else b.node_id end as node1_id, "
-                sql += " case when b.node_id is null then "
-                sql += "  case when c.node_id is null then "
-                sql += "   case when d.node_id is null then "
-                sql += "    case when e.node_id is null then null "
-                sql += "     else 'address' end "
-                sql += "    else 'officer' end "
-                sql += "   else 'intermediary' end "
-                sql += "  else 'entity' end as node1_type, "
-                sql += " case when b.node_id is null then "
-                sql += "  case when c.node_id is null then "
-                sql += "   case when d.node_id is null then "
-                sql += "    case when e.node_id is null then null "
-                sql += "     else case when e.name is null then e.address else e.name end end "
-                sql += "    else d.name end "
-                sql += "   else c.name end "
-                sql += "  else b.name end as node1_desc, "
-                sql += " a.rel_type, "
-                sql += " a.link, "
-                sql += " a.node_id_end, "
-                sql += " case when f.node_id is null then "
-                sql += "  case when g.node_id is null then "
-                sql += "   case when h.node_id is null then "
-                sql += "    case when i.node_id is null then null "
-                sql += "     else i.node_id end "
-                sql += "    else h.node_id end "
-                sql += "   else g.node_id end "
-                sql += "  else f.node_id end as node2_id, "
-                sql += " case when f.node_id is null then "
-                sql += "  case when g.node_id is null then "
-                sql += "   case when h.node_id is null then "
-                sql += "    case when i.node_id is null then null "
-                sql += "     else 'address' end "
-                sql += "    else 'officer' end "
-                sql += "   else 'intermediary' end "
-                sql += "  else 'entity' end as node2_type, "
-                sql += " case when f.node_id is null then "
-                sql += "  case when g.node_id is null then "
-                sql += "   case when h.node_id is null then "
-                sql += "    case when i.node_id is null then null "
-                sql += "     else case when i.name is null then i.address else i.name end end "
-                sql += "    else h.name end "
-                sql += "   else g.name end "
-                sql += "  else f.name end as node2_desc, "
-                sql += " a.start_date, "
-                sql += " a.end_date "
-                sql += "from %s a " % (fileDict["nodeDatabase"] + "_edges",)
-                sql += "left join %s b on b.node_id = a.node_id_start " % (fileDict["nodeDatabase"] + "_entity",)
-                sql += "left join %s c on c.node_id = a.node_id_start " % (fileDict["nodeDatabase"] + "_intermediary",)
-                sql += "left join %s d on d.node_id = a.node_id_start " % (fileDict["nodeDatabase"] + "_officer",)
-                sql += "left join %s e on e.node_id = a.node_id_start " % (fileDict["nodeDatabase"] + "_address",)
-                sql += "left join %s f on f.node_id = a.node_id_end " % (fileDict["nodeDatabase"] + "_entity",)
-                sql += "left join %s g on g.node_id = a.node_id_end " % (fileDict["nodeDatabase"] + "_intermediary",)
-                sql += "left join %s h on h.node_id = a.node_id_end " % (fileDict["nodeDatabase"] + "_officer",)
-                sql += "left join %s i on i.node_id = a.node_id_end " % (fileDict["nodeDatabase"] + "_address",)
-                conn.cursor().execute(sql)
+                conn.cursor().execute(edgesViewSql(fileDict["nodeDatabase"]))
+
+
+# ----------------------------------------
+def edgesViewSql(nodeDatabase):
+    """sql for the <nodeDatabase>_edges_view: each edge with the id, type and description of the nodes at both ends
+
+    Every node file of the database is joined (nodes-others included), so an edge resolves whichever node file its
+    ends are in. When a node id is in more than one file, the first in inputFiles order wins.
+    """
+    nodeFiles = [f for f in inputFiles if f["nodeDatabase"] == nodeDatabase and f["nodeType"] != "edges"]
+
+    def endSql(end, edgeColumn):
+        """the id/type/desc columns and the joins for one end (node1 = node_id_start, node2 = node_id_end)"""
+        ids, types, descriptions, joins = [], [], [], []
+        for i, nodeFile in enumerate(nodeFiles):
+            alias = f"{end}_{i}"
+            found = f"when {alias}.node_id is not null then"
+            # --address nodes sometimes have the address in the name field, other nodes are described by their name
+            desc = f"coalesce({alias}.name, {alias}.address)" if nodeFile["nodeType"] == "address" else f"{alias}.name"
+            ids.append(f"{found} {alias}.node_id")
+            types.append(f"{found} '{nodeFile['nodeType']}'")
+            descriptions.append(f"{found} {desc}")
+            joins.append(f"left join {nodeFile['tableName']} {alias} on {alias}.node_id = edge.{edgeColumn}")
+        columns = (
+            f"edge.{edgeColumn}, case {' '.join(ids)} end as {end}_id, case {' '.join(types)} end as {end}_type, "
+            f"case {' '.join(descriptions)} end as {end}_desc"
+        )
+        return columns, " ".join(joins)
+
+    node1Columns, node1Joins = endSql("node1", "node_id_start")
+    node2Columns, node2Joins = endSql("node2", "node_id_end")
+    return (
+        f"create view {nodeDatabase}_edges_view as select {node1Columns}, edge.rel_type, edge.link, {node2Columns}, "
+        f"edge.start_date, edge.end_date from {nodeDatabase}_edges edge {node1Joins} {node2Joins}"
+    )
 
 
 # ----------------------------------------
@@ -258,8 +228,9 @@ def mapNode(nodeRecord, nodeDatabase, nodeType, record_id, edges):
     jsonData = {"DATA_SOURCE": "ICIJ", "RECORD_ID": record_id}
     features = []
 
-    entityName = nodeRecord.get("name", "")
-    entityAddress = nodeRecord.get("address", "")
+    # --blank (whitespace-only) names and addresses are in the data: treat them as missing
+    entityName = str(nodeRecord.get("name") or "").strip()
+    entityAddress = str(nodeRecord.get("address") or "").strip()
 
     # --the nodes files have a field for this, the address file doesn't
     node_source = nodeRecord.get("sourceID", nodeDatabase)
