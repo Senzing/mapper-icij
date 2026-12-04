@@ -1,0 +1,61 @@
+name: Pytest
+
+# End-to-end tests: run src/icij_mapper.py over small ICIJ-format csv files.
+#
+# The mapper imports base_mapper from Senzing/mapper-base, which is not a
+# package on PyPI, so it is checked out at a pinned commit and handed to the
+# tests through MAPPER_BASE_PATH. Bump the ref deliberately; dependabot does
+# not track it.
+
+on:
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  pytest:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Checkout Senzing/mapper-base
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Senzing/mapper-base
+          ref: 7c5d27f46c1d4977c85c99bd7869e9835f3a036b
+          path: mapper-base
+          persist-credentials: false
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      # The project brings the runtime dependencies (pandas), the test group
+      # the pinned test tools. --upgrade-deps replaces the stale pip a 3.11
+      # venv is seeded with (--group needs pip 25.1+).
+      - name: Install dependencies
+        run: |
+          python -m venv --upgrade-deps ./venv
+          ./venv/bin/python -m pip install --group test .
+
+      - name: Run the tests
+        env:
+          MAPPER_BASE_PATH: ${{ github.workspace }}/mapper-base/src
+        run: ./venv/bin/python -m pytest tests
