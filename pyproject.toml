@@ -29,7 +29,6 @@ build-backend = "setuptools.build_meta"
 [dependency-groups]
 all = [
   { include-group = "development" },
-  { include-group = "documentation" },
   { include-group = "lint" },
   { include-group = "test" },
 ]
@@ -44,26 +43,6 @@ development = [
   "twine==7.0.0",
   "virtualenv==21.15.14",
   "wheel==0.48.0",
-]
-documentation = [
-  "autodocsumm",
-  "myst_parser",
-  "sphinx-autodoc-typehints",
-  "sphinx-gallery",
-  "sphinx-jinja2-compat",
-  "sphinx-prompt",
-  "sphinx-rtd-theme",
-  "sphinx-tabs",
-  "sphinx-toolbox",
-  "sphinx",
-  "sphinxcontrib-applehelp",
-  "sphinxcontrib-devhelp",
-  "sphinxcontrib-htmlhelp",
-  "sphinxcontrib-jquery",
-  "sphinxcontrib-jsmath",
-  "sphinxcontrib-qthelp",
-  "sphinxcontrib-serializinghtml",
-  "sphinxext-remoteliteralinclude",
 ]
 lint = [
   "bandit==1.9.4",
